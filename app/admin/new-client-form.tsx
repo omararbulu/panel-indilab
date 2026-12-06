@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { api } from "@/components/http";
+import CommercialFields, { emptyCommercial, type CommercialForm } from "@/components/CommercialFields";
 
 export default function NewClientForm() {
   const router = useRouter();
@@ -11,6 +12,7 @@ export default function NewClientForm() {
   const [apiKey, setApiKey] = useState("");
   const [max, setMax] = useState("5");
   const [protectedList, setProtectedList] = useState("");
+  const [commercial, setCommercial] = useState<CommercialForm>(emptyCommercial());
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -25,6 +27,7 @@ export default function NewClientForm() {
         apiKey,
         maxMailboxes: max,
         protectedMailboxes: protectedList,
+        ...commercial,
       });
       router.push(`/admin/clientes/${r.id}`);
     } catch (err) {
@@ -65,6 +68,10 @@ export default function NewClientForm() {
             placeholder="indilab@empresa.com" />
         </div>
       </div>
+
+      <h3 className="subhead">Datos comerciales</h3>
+      <CommercialFields idPrefix="nc" value={commercial} onChange={setCommercial} />
+
       {error && <div className="notice error">{error}</div>}
       <div>
         <button className="primary" type="submit" disabled={busy || !name || !domain || !apiKey}>

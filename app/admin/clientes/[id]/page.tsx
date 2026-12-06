@@ -1,10 +1,12 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import LogoutButton from "@/components/LogoutButton";
+import { daysUntil, formatDate, formatSoles, PLAN_LABELS, renewalHint } from "@/lib/commercial";
 import { creditFor, describeCredit } from "@/lib/credit";
 import { getClient, listClientUsers, recentAudit } from "@/lib/db";
 import { requireAdminPage } from "@/lib/session";
 import ClientAdmin from "./client-admin";
+import CommercialFormCard from "./commercial-form";
 
 export const dynamic = "force-dynamic";
 
@@ -17,6 +19,7 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
   const [users, log, credit] = await Promise.all([listClientUsers(id), recentAudit(id), creditFor(id)]);
   const creditText = describeCredit(credit);
   const creditLevel = credit.ok ? credit.level : "error";
+  const renewal = renewalHint(daysUntil(client.renewalDate));
 
   return (
     <main className="wrap stack">
@@ -30,12 +33,55 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
       </div>
 
       <section className="card">
-        <h2>Saldo en Purelymail</h2>
-        <div className="credit-line">
-          <span className={`chip credit ${creditLevel}`}>{creditText.text}</span>
-          <span className="muted">{creditText.hint}</span>
-        </div>
+        <h2>Resumen</h2>
+        <dl className="summary">
+          <div>
+            <dt>Paquete</dt>
+            <dd>{PLAN_LABELS[client.plan]} · {formatSoles(client.price)}</dd>
+          </div>
+          <div>
+            <dt>Alta</dt>
+            <dd>{formatDate(client.startDate)}</dd>
+          </div>
+          <div>
+            <dt>Renovación</dt>
+            <dd>
+              {formatDate(client.renewalDate)} · {formatSoles(client.renewalPrice)}
+              <div><span className={`chip renewal ${renewal.level}`}>{renewal.text}</span></div>
+            </dd>
+          </div>
+          <div>
+            <dt>Saldo en Purelymail</dt>
+            <dd>
+              <span className={`chip credit ${creditLevel}`}>{creditText.text}</span>
+              <div className="muted small-text">{creditText.hint}</div>
+            </dd>
+          </div>
+          {(client.contactName || client.contactPhone) && (
+            <div>
+              <dt>Contacto</dt>
+              <dd>{[client.contactName, client.contactPhone].filter(Boolean).join(" · ")}</dd>
+            </div>
+          )}
+        </dl>
+        {client.includes && <p className="muted" style={{ marginBottom: 0 }}>Incluye: {client.includes}</p>}
+        {client.notes && <p className="notes">{client.notes}</p>}
       </section>
+
+      <CommercialFormCard
+        clientId={client.id}
+        initial={{
+          plan: client.plan,
+          price: client.price === null ? "" : String(client.price),
+          renewalPrice: client.renewalPrice === null ? "" : String(client.renewalPrice),
+          includes: client.includes,
+          startDate: client.startDate ?? "",
+          renewalDate: client.renewalDate ?? "",
+          contactName: client.contactName,
+          contactPhone: client.contactPhone,
+          notes: client.notes,
+        }}
+      />
 
       <ClientAdmin
         client={{

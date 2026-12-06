@@ -61,6 +61,13 @@ En el panel:
 6. **Dar acceso**: escribe el correo de la persona del cliente y entrégale la contraseña que aparece.
 7. **Ver sus correos**: entras a su panel para crear los primeros buzones si quieres.
 
+## Datos comerciales (CRM)
+
+Cada cliente guarda su paquete, precio pagado, precio de renovación, qué incluye, fecha de alta,
+fecha de renovación (por defecto, un año después del alta), contacto y notas.
+La lista de clientes avisa de las renovaciones de los próximos 30 días y suma lo que entra por
+renovaciones en los próximos 12 meses.
+
 ## Publicar en Vercel
 
 1. Sube la carpeta a un repositorio privado de GitHub (`.env.local` queda fuera por `.gitignore`).

@@ -108,3 +108,23 @@ ul.steps li:first-child { border-top: 0; }
 .chip.credit.bajo { background: #fff6e0; color: #8a5a00; }
 .chip.credit.agotado, .chip.credit.error { background: var(--error-bg); color: var(--danger); }
 .notice.warn { background: #fff6e0; color: #6b4600; }
+
+/* --- Ficha comercial --- */
+.grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; }
+select.plain, textarea.plain { width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; font: inherit; background: #fff; }
+textarea.plain { resize: vertical; }
+h3.subhead { font-size: 0.95rem; margin: 8px 0 0; padding-top: 12px; border-top: 1px solid var(--line); }
+dl.summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px 20px; margin: 0; }
+dl.summary dt { font-size: 0.8rem; color: var(--muted); margin-bottom: 4px; }
+dl.summary dd { margin: 0; }
+.small-text { font-size: 0.85rem; margin-top: 4px; }
+.notes { white-space: pre-wrap; background: #faf9f6; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin-bottom: 0; }
+details summary { cursor: pointer; list-style: revert; }
+.chip.renewal { margin-top: 4px; display: inline-block; }
+.chip.renewal.bien { background: #eef2fb; color: #2b4a8a; }
+.chip.renewal.pronto { background: #fff6e0; color: #8a5a00; }
+.chip.renewal.vencido { background: var(--error-bg); color: var(--danger); }
+
+@media (max-width: 620px) {
+  .grid3 { grid-template-columns: 1fr; }
+}

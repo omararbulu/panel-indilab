@@ -49,6 +49,26 @@ async function ensureSchema(sql: Sql) {
       action TEXT NOT NULL,
       detail TEXT NOT NULL DEFAULT ''
     )`;
+  // Datos comerciales (agregados después: se suman a la tabla sin tocar lo que hay)
+  await sql`ALTER TABLE clients ADD COLUMN IF NOT EXISTS plan TEXT NOT NULL DEFAULT 'correo'`;
+  await sql`ALTER TABLE clients ADD COLUMN IF NOT EXISTS price NUMERIC(10,2)`;
+  await sql`ALTER TABLE clients ADD COLUMN IF NOT EXISTS renewal_price NUMERIC(10,2)`;
+  await sql`ALTER TABLE clients ADD COLUMN IF NOT EXISTS includes TEXT NOT NULL DEFAULT ''`;
+  await sql`ALTER TABLE clients ADD COLUMN IF NOT EXISTS start_date DATE`;
+  await sql`ALTER TABLE clients ADD COLUMN IF NOT EXISTS renewal_date DATE`;
+  await sql`ALTER TABLE clients ADD COLUMN IF NOT EXISTS contact_name TEXT NOT NULL DEFAULT ''`;
+  await sql`ALTER TABLE clients ADD COLUMN IF NOT EXISTS contact_phone TEXT NOT NULL DEFAULT ''`;
+  await sql`ALTER TABLE clients ADD COLUMN IF NOT EXISTS notes TEXT NOT NULL DEFAULT ''`;
+  // Clientes ya creados: alta = fecha de creación, renovación = un año después
+  await sql`UPDATE clients SET start_date = (created_at AT TIME ZONE 'America/Lima')::date WHERE start_date IS NULL`;
+  await sql`UPDATE clients SET renewal_date = (start_date + INTERVAL '1 year')::date WHERE renewal_date IS NULL`;
+  // Freno de intentos de ingreso compartido entre todas las instancias
+  await sql`
+    CREATE TABLE IF NOT EXISTS login_attempts (
+      key TEXT PRIMARY KEY,
+      count INTEGER NOT NULL,
+      until TIMESTAMPTZ NOT NULL
+    )`;
 }
 
 export async function db(): Promise<Sql> {
@@ -65,6 +85,20 @@ export async function db(): Promise<Sql> {
 
 // ---------- Tipos ----------
 
+export type Plan = "correo" | "correo-web" | "otro";
+
+export type Commercial = {
+  plan: Plan;
+  price: number | null;
+  renewalPrice: number | null;
+  includes: string;
+  startDate: string | null; // AAAA-MM-DD
+  renewalDate: string | null; // AAAA-MM-DD
+  contactName: string;
+  contactPhone: string;
+  notes: string;
+};
+
 export type Client = {
   id: number;
   name: string;
@@ -72,7 +106,7 @@ export type Client = {
   maxMailboxes: number;
   protectedMailboxes: string[];
   createdAt: Date;
-};
+} & Commercial;
 
 type ClientRow = {
   id: number;
@@ -82,7 +116,28 @@ type ClientRow = {
   max_mailboxes: number;
   protected_mailboxes: string;
   created_at: Date;
+  plan: string;
+  price: string | null;
+  renewal_price: string | null;
+  includes: string;
+  start_date: string | Date | null;
+  renewal_date: string | Date | null;
+  contact_name: string;
+  contact_phone: string;
+  notes: string;
 };
+
+function toDateString(value: string | Date | null): string | null {
+  if (!value) return null;
+  if (value instanceof Date) return value.toISOString().slice(0, 10);
+  return String(value).slice(0, 10);
+}
+
+function toNumber(value: string | null): number | null {
+  if (value === null || value === undefined) return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
+}
 
 function toClient(row: ClientRow): Client {
   return {
@@ -95,6 +150,15 @@ function toClient(row: ClientRow): Client {
       .map((s) => s.trim().toLowerCase())
       .filter(Boolean),
     createdAt: row.created_at,
+    plan: (["correo", "correo-web", "otro"].includes(row.plan) ? row.plan : "otro") as Plan,
+    price: toNumber(row.price),
+    renewalPrice: toNumber(row.renewal_price),
+    includes: row.includes,
+    startDate: toDateString(row.start_date),
+    renewalDate: toDateString(row.renewal_date),
+    contactName: row.contact_name,
+    contactPhone: row.contact_phone,
+    notes: row.notes,
   };
 }
 
@@ -118,19 +182,57 @@ export async function getClientKeyEncrypted(id: number): Promise<string | null> 
   return rows[0]?.pm_key_enc ?? null;
 }
 
-export async function createClient(input: {
-  name: string;
-  domain: string;
-  pmKeyEnc: string;
-  maxMailboxes: number;
-  protectedMailboxes: string;
-}): Promise<number> {
+export async function createClient(
+  input: {
+    name: string;
+    domain: string;
+    pmKeyEnc: string;
+    maxMailboxes: number;
+    protectedMailboxes: string;
+  } & Commercial,
+): Promise<number> {
   const sql = await db();
   const rows = await sql<{ id: number }[]>`
-    INSERT INTO clients (name, domain, pm_key_enc, max_mailboxes, protected_mailboxes)
-    VALUES (${input.name}, ${input.domain}, ${input.pmKeyEnc}, ${input.maxMailboxes}, ${input.protectedMailboxes})
+    INSERT INTO clients (name, domain, pm_key_enc, max_mailboxes, protected_mailboxes,
+      plan, price, renewal_price, includes, start_date, renewal_date, contact_name, contact_phone, notes)
+    VALUES (${input.name}, ${input.domain}, ${input.pmKeyEnc}, ${input.maxMailboxes}, ${input.protectedMailboxes},
+      ${input.plan}, ${input.price}, ${input.renewalPrice}, ${input.includes}, ${input.startDate},
+      ${input.renewalDate}, ${input.contactName}, ${input.contactPhone}, ${input.notes})
     RETURNING id`;
   return rows[0].id;
+}
+
+export async function updateCommercial(id: number, c: Commercial) {
+  const sql = await db();
+  await sql`
+    UPDATE clients SET plan = ${c.plan}, price = ${c.price}, renewal_price = ${c.renewalPrice},
+      includes = ${c.includes}, start_date = ${c.startDate}, renewal_date = ${c.renewalDate},
+      contact_name = ${c.contactName}, contact_phone = ${c.contactPhone}, notes = ${c.notes}
+    WHERE id = ${id}`;
+}
+
+// ---------- Freno de intentos de ingreso ----------
+
+/** Devuelve true si la clave (IP o correo) está bloqueada por demasiados intentos. */
+export async function isLoginLocked(key: string): Promise<boolean> {
+  const sql = await db();
+  const rows = await sql<{ count: number; until: Date }[]>`SELECT count, until FROM login_attempts WHERE key = ${key}`;
+  const row = rows[0];
+  return !!row && row.count >= 5 && new Date(row.until) > new Date();
+}
+
+export async function registerFailedLogin(key: string) {
+  const sql = await db();
+  await sql`
+    INSERT INTO login_attempts (key, count, until) VALUES (${key}, 1, now() + INTERVAL '15 minutes')
+    ON CONFLICT (key) DO UPDATE SET
+      count = CASE WHEN login_attempts.until < now() THEN 1 ELSE login_attempts.count + 1 END,
+      until = now() + INTERVAL '15 minutes'`;
+}
+
+export async function clearLoginAttempts(key: string) {
+  const sql = await db();
+  await sql`DELETE FROM login_attempts WHERE key = ${key}`;
 }
 
 export async function updateClient(

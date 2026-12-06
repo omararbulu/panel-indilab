@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { handle, HttpError, readJson, str } from "@/lib/api";
 import { normalizeDomain, normalizeProtected } from "@/lib/clients";
+import { parseCommercial } from "@/lib/commercial";
 import { encrypt } from "@/lib/crypto";
 import { audit, createClient, listClients } from "@/lib/db";
 import { purelymail } from "@/lib/purelymail";
@@ -20,6 +21,7 @@ export async function POST(request: Request) {
     if (!Number.isFinite(maxMailboxes) || maxMailboxes < 1 || maxMailboxes > 200) {
       throw new HttpError("El tope de correos debe estar entre 1 y 200.", 400);
     }
+    const commercial = parseCommercial(body);
     if ((await listClients()).some((c) => c.domain === domain)) {
       throw new HttpError("Ese dominio ya está registrado.", 409);
     }
@@ -37,6 +39,7 @@ export async function POST(request: Request) {
       pmKeyEnc: encrypt(apiKey),
       maxMailboxes,
       protectedMailboxes: normalizeProtected(str(body.protectedMailboxes), domain),
+      ...commercial,
     });
     await audit(session.email, id, "crear-cliente", domain);
     return NextResponse.json({ id }, { status: 201 });
