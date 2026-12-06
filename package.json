@@ -1,0 +1,24 @@
+{
+  "name": "panel-indilab",
+  "version": "0.2.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "generar-claves": "node scripts/generar-claves.mjs"
+  },
+  "dependencies": {
+    "next": "16.5.0",
+    "postgres": "^4.2.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "server-only": "^0.0.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "typescript": "^5"
+  }
+}
